@@ -2,7 +2,7 @@
 
 A lightweight, zero-dependency web tool that turns raw SQL execution plan text into a visual, color-coded display.
 
-**[Live Demo](https://YOUR_GITHUB_USERNAME.github.io/sql-explain-prettifier/)**
+**[Live Demo](https://kyangkyongkyungkyang.github.io/sql-explain-prettifier/)**
 
 ## Features
 
