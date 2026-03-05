@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SQL Explain Plan Prettifier</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-muted: #8b949e;
+    --accent: #58a6ff;
+    --red: #f85149;
+    --orange: #d29922;
+    --green: #3fb950;
+    --blue: #58a6ff;
+    --purple: #bc8cff;
+    --yellow: #e3b341;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  header h1 {
+    font-size: 20px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  header h1 .icon { font-size: 24px; }
+
+  .header-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .db-toggle {
+    display: flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .db-toggle button {
+    padding: 6px 16px;
+    background: transparent;
+    color: var(--text-muted);
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: all 0.15s;
+  }
+
+  .db-toggle button.active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .db-toggle button:hover:not(.active) {
+    color: var(--text);
+    background: var(--border);
+  }
+
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    height: calc(100vh - 65px);
+  }
+
+  @media (max-width: 900px) {
+    .main {
+      grid-template-columns: 1fr;
+      height: auto;
+    }
+  }
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .panel:last-child { border-right: none; }
+
+  .panel-header {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+
+  .panel-header .title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+  }
+
+  .panel-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .btn {
+    padding: 4px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn:hover {
+    color: var(--text);
+    border-color: var(--text-muted);
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  .btn-primary:hover {
+    opacity: 0.9;
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  #input {
+    flex: 1;
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    border: none;
+    padding: 16px;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+  }
+
+  #input::placeholder { color: var(--text-muted); }
+
+  .output-panel {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .view-tabs {
+    display: flex;
+    gap: 0;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .view-tabs button {
+    padding: 8px 16px;
+    background: transparent;
+    color: var(--text-muted);
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.15s;
+  }
+
+  .view-tabs button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+
+  .view-tabs button:hover:not(.active) {
+    color: var(--text);
+  }
+
+  #output {
+    flex: 1;
+    overflow: auto;
+    padding: 16px;
+  }
+
+  .stats-bar {
+    padding: 10px 16px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .stat-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .stat-label { color: var(--text-muted); }
+  .stat-value { color: var(--text); font-weight: 600; font-family: monospace; }
+
+  .stat-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .badge-red { background: rgba(248,81,73,0.15); color: var(--red); }
+  .badge-green { background: rgba(63,185,80,0.15); color: var(--green); }
+  .badge-orange { background: rgba(210,153,34,0.15); color: var(--orange); }
+  .badge-blue { background: rgba(88,166,255,0.15); color: var(--blue); }
+
+  /* Tree View */
+  .tree-node {
+    margin: 2px 0;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    font-size: 13px;
+  }
+
+  .tree-node .node-row {
+    display: flex;
+    align-items: flex-start;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: background 0.1s;
+    gap: 8px;
+  }
+
+  .tree-node .node-row:hover {
+    background: rgba(255,255,255,0.04);
+  }
+
+  .node-indent {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    color: var(--border);
+    user-select: none;
+  }
+
+  .node-icon {
+    flex-shrink: 0;
+    width: 18px;
+    text-align: center;
+    font-size: 14px;
+  }
+
+  .node-content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .node-op {
+    font-weight: 600;
+  }
+
+  .node-detail {
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  .node-object {
+    color: var(--purple);
+    font-weight: 500;
+  }
+
+  .node-cost-bar {
+    flex-shrink: 0;
+    width: 80px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .cost-bar-bg {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .cost-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.3s;
+  }
+
+  .cost-bar-pct {
+    font-size: 10px;
+    color: var(--text-muted);
+    width: 30px;
+    text-align: right;
+  }
+
+  .op-seqscan { color: var(--red); }
+  .op-fullscan { color: var(--red); }
+  .op-indexscan { color: var(--green); }
+  .op-nestedloop { color: var(--yellow); }
+  .op-hashjoin { color: var(--blue); }
+  .op-mergejoin { color: var(--blue); }
+  .op-sort { color: var(--orange); }
+  .op-hash { color: var(--orange); }
+  .op-materialize { color: var(--orange); }
+  .op-aggregate { color: var(--purple); }
+  .op-default { color: var(--text); }
+
+  .warning-icon { color: var(--red); font-size: 12px; margin-left: 4px; }
+
+  /* Table View */
+  .plan-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    font-size: 12px;
+  }
+
+  .plan-table th {
+    text-align: left;
+    padding: 8px 12px;
+    border-bottom: 2px solid var(--border);
+    color: var(--text-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 600;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    z-index: 1;
+  }
+
+  .plan-table td {
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .plan-table tr:hover td {
+    background: rgba(255,255,255,0.03);
+  }
+
+  .plan-table .cost-cell {
+    text-align: right;
+  }
+
+  .plan-table .rows-mismatch {
+    color: var(--red);
+    font-weight: 600;
+  }
+
+  /* Raw View */
+  .raw-output {
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    font-size: 13px;
+    white-space: pre;
+    line-height: 1.5;
+  }
+
+  .raw-output .line-seqscan { color: var(--red); }
+  .raw-output .line-indexscan { color: var(--green); }
+  .raw-output .line-join { color: var(--blue); }
+  .raw-output .line-sort { color: var(--orange); }
+  .raw-output .line-aggregate { color: var(--purple); }
+  .raw-output .line-timing { color: var(--text-muted); font-style: italic; }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text-muted);
+    text-align: center;
+    padding: 40px;
+    gap: 12px;
+  }
+
+  .empty-state .icon { font-size: 48px; opacity: 0.3; }
+  .empty-state .msg { font-size: 14px; }
+  .empty-state .hint { font-size: 12px; opacity: 0.7; }
+
+  .dropdown {
+    position: relative;
+    display: inline-block;
+  }
+
+  .dropdown-menu {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: 100%;
+    margin-top: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px;
+    min-width: 180px;
+    z-index: 100;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+
+  .dropdown-menu.show { display: block; }
+
+  .dropdown-menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 6px 12px;
+    background: transparent;
+    color: var(--text);
+    border: none;
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .dropdown-menu button:hover {
+    background: var(--border);
+  }
+
+  .dropdown-menu .sep {
+    height: 1px;
+    background: var(--border);
+    margin: 4px 0;
+  }
+
+  .dropdown-menu .menu-label {
+    padding: 4px 12px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 8px 24px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  footer a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>
+    <span class="icon">&#x1f4ca;</span>
+    SQL Explain Plan Prettifier
+  </h1>
+  <div class="header-actions">
+    <div class="db-toggle">
+      <button id="btn-auto" class="active" onclick="setDbType('auto')">Auto</button>
+      <button id="btn-pg" onclick="setDbType('pg')">PostgreSQL</button>
+      <button id="btn-oracle" onclick="setDbType('oracle')">Oracle</button>
+    </div>
+    <div class="dropdown">
+      <button class="btn" onclick="toggleExamples()">Examples &#x25BE;</button>
+      <div class="dropdown-menu" id="examples-menu">
+        <div class="menu-label">PostgreSQL</div>
+        <button onclick="loadExample('pg-simple')">Simple Query</button>
+        <button onclick="loadExample('pg-complex')">Complex Join</button>
+        <button onclick="loadExample('pg-subquery')">Subquery + CTE</button>
+        <div class="sep"></div>
+        <div class="menu-label">Oracle</div>
+        <button onclick="loadExample('oracle-simple')">Simple Query</button>
+        <button onclick="loadExample('oracle-complex')">Complex Join</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="main">
+  <div class="panel">
+    <div class="panel-header">
+      <span class="title">Input</span>
+      <div class="panel-actions">
+        <button class="btn" onclick="clearInput()">Clear</button>
+        <button class="btn btn-primary" onclick="prettify()">Prettify</button>
+      </div>
+    </div>
+    <textarea id="input" placeholder="Paste your EXPLAIN / EXPLAIN ANALYZE output here...&#10;&#10;Supports:&#10;  - PostgreSQL EXPLAIN (ANALYZE) text format&#10;  - Oracle DBMS_XPLAN.DISPLAY output&#10;&#10;Tip: Press Ctrl+Enter to prettify"></textarea>
+  </div>
+
+  <div class="panel output-panel">
+    <div class="view-tabs">
+      <button class="active" onclick="setView('tree', this)">Tree</button>
+      <button onclick="setView('table', this)">Table</button>
+      <button onclick="setView('raw', this)">Highlighted</button>
+    </div>
+    <div id="output">
+      <div class="empty-state">
+        <div class="icon">&#x1f332;</div>
+        <div class="msg">Paste an explain plan and click Prettify</div>
+        <div class="hint">or try one of the examples above</div>
+      </div>
+    </div>
+    <div class="stats-bar" id="stats-bar" style="display:none"></div>
+  </div>
+</div>
+
+<script>
+// ── State ──
+let currentDbType = 'auto';
+let currentView = 'tree';
+let parsedPlan = null;
+
+// ── Examples ──
+const EXAMPLES = {
+  'pg-simple': `Seq Scan on users  (cost=0.00..35.50 rows=10 width=244) (actual time=0.012..0.523 rows=10 loops=1)
+  Filter: (status = 'active'::text)
+  Rows Removed by Filter: 990
+Planning Time: 0.085 ms
+Execution Time: 0.547 ms`,
+
+  'pg-complex': `Hash Join  (cost=45.28..518.43 rows=1250 width=68) (actual time=1.234..15.678 rows=1180 loops=1)
+  Hash Cond: (o.user_id = u.id)
+  ->  Nested Loop  (cost=0.43..470.15 rows=1250 width=48) (actual time=0.045..12.345 rows=1180 loops=1)
+        ->  Index Scan using idx_orders_date on orders o  (cost=0.29..45.80 rows=1250 width=32) (actual time=0.022..1.234 rows=1250 loops=1)
+              Index Cond: (created_at >= '2024-01-01'::date)
+        ->  Index Only Scan using idx_items_order on order_items oi  (cost=0.14..0.34 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1250)
+              Index Cond: (order_id = o.id)
+              Heap Fetches: 45
+  ->  Hash  (cost=30.00..30.00 rows=1000 width=24) (actual time=1.100..1.101 rows=1000 loops=1)
+        Buckets: 1024  Batches: 1  Memory Usage: 65kB
+        ->  Seq Scan on users u  (cost=0.00..30.00 rows=1000 width=24) (actual time=0.008..0.567 rows=1000 loops=1)
+Planning Time: 0.456 ms
+Execution Time: 16.123 ms`,
+
+  'pg-subquery': `Sort  (cost=250.50..253.63 rows=1250 width=76) (actual time=20.123..20.456 rows=1180 loops=1)
+  Sort Key: t.total_amount DESC
+  Sort Method: quicksort  Memory: 142kB
+  ->  CTE Scan on totals t  (cost=200.00..225.00 rows=1250 width=76) (actual time=5.678..18.901 rows=1180 loops=1)
+        Filter: (total_amount > 100)
+        Rows Removed by Filter: 70
+        CTE totals
+          ->  HashAggregate  (cost=150.00..200.00 rows=1250 width=44) (actual time=5.670..8.901 rows=1250 loops=1)
+                Group Key: o.user_id
+                Batches: 1  Memory Usage: 300kB
+                ->  Hash Join  (cost=30.00..120.00 rows=5000 width=20) (actual time=1.234..4.567 rows=5000 loops=1)
+                      Hash Cond: (o.user_id = u.id)
+                      ->  Seq Scan on orders o  (cost=0.00..80.00 rows=5000 width=12) (actual time=0.010..1.234 rows=5000 loops=1)
+                      ->  Hash  (cost=20.00..20.00 rows=800 width=8) (actual time=0.890..0.891 rows=800 loops=1)
+                            Buckets: 1024  Batches: 1  Memory Usage: 40kB
+                            ->  Index Only Scan using idx_users_active on users u  (cost=0.28..20.00 rows=800 width=8) (actual time=0.020..0.567 rows=800 loops=1)
+                                  Heap Fetches: 12
+Planning Time: 1.234 ms
+Execution Time: 21.789 ms`,
+
+  'oracle-simple': `Plan hash value: 1234567890
+
+---------------------------------------------------------------------------
+| Id  | Operation          | Name   | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------
+|   0 | SELECT STATEMENT   |        |    10 |  2440 |    12   (0)| 00:00:01 |
+|*  1 |  TABLE ACCESS FULL | USERS  |    10 |  2440 |    12   (0)| 00:00:01 |
+---------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+   1 - filter("STATUS"='ACTIVE')`,
+
+  'oracle-complex': `Plan hash value: 9876543210
+
+---------------------------------------------------------------------------------------------
+| Id  | Operation                     | Name              | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT              |                   |  1250 | 85000 |   158   (2)| 00:00:02 |
+|   1 |  SORT ORDER BY                |                   |  1250 | 85000 |   158   (2)| 00:00:02 |
+|*  2 |   HASH JOIN                   |                   |  1250 | 85000 |   157   (1)| 00:00:02 |
+|   3 |    TABLE ACCESS FULL          | USERS             |  1000 | 24000 |    30   (0)| 00:00:01 |
+|   4 |    NESTED LOOPS               |                   |  1250 | 55000 |   126   (0)| 00:00:02 |
+|   5 |     NESTED LOOPS              |                   |  1250 | 55000 |   126   (0)| 00:00:02 |
+|*  6 |      TABLE ACCESS BY INDEX ROW| ORDERS            |  1250 | 40000 |    45   (0)| 00:00:01 |
+|*  7 |       INDEX RANGE SCAN        | IDX_ORDERS_DATE   |  1250 |       |     5   (0)| 00:00:01 |
+|   8 |      INDEX RANGE SCAN         | IDX_ITEMS_ORDER   |     1 |       |     1   (0)| 00:00:01 |
+|   9 |     TABLE ACCESS BY INDEX ROW | ORDER_ITEMS       |     1 |    12 |     1   (0)| 00:00:01 |
+---------------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+   2 - access("O"."USER_ID"="U"."ID")
+   6 - filter("O"."CREATED_AT">=TO_DATE('2024-01-01','YYYY-MM-DD'))
+   7 - access("O"."CREATED_AT">=TO_DATE('2024-01-01','YYYY-MM-DD'))`
+};
+
+// ── DB Type Detection ──
+function detectDbType(text) {
+  if (currentDbType !== 'auto') return currentDbType;
+  // Oracle indicators
+  if (/\|\s*Id\s*\|\s*Operation\s*\|/.test(text)) return 'oracle';
+  if (/Plan hash value:/.test(text)) return 'oracle';
+  if (/DBMS_XPLAN/.test(text)) return 'oracle';
+  if (/TABLE ACCESS FULL|TABLE ACCESS BY INDEX ROW|INDEX RANGE SCAN|INDEX UNIQUE SCAN/.test(text) && /\|/.test(text)) return 'oracle';
+  // Default to PG
+  return 'pg';
+}
+
+// ── PostgreSQL Parser ──
+function parsePgPlan(text) {
+  const lines = text.split('\n');
+  const nodes = [];
+  const timingLines = [];
+  let maxCost = 0;
+
+  for (const line of lines) {
+    // Timing lines
+    if (/^(Planning|Execution|Total)\s+(Time|Runtime)/i.test(line.trim())) {
+      timingLines.push(line.trim());
+      continue;
+    }
+
+    // Skip empty lines and JIT/Settings lines
+    if (!line.trim() || /^(JIT|Settings|Trigger)/i.test(line.trim())) continue;
+
+    // Node lines: detect by "->  " or top-level operation
+    const nodeMatch = line.match(/^(\s*)(->)?\s*(.+)/);
+    if (!nodeMatch) continue;
+
+    const indent = nodeMatch[1].length;
+    const content = nodeMatch[3];
+
+    // Parse operation
+    const opMatch = content.match(/^([A-Za-z][A-Za-z ]*?)(?:\s+using\s+(\S+))?\s+(?:on\s+(\S+)\s+(?:(\S+)\s+)?)?\(cost=([0-9.]+)\.\.([0-9.]+)\s+rows=(\d+)\s+width=(\d+)\)(?:\s+\(actual time=([0-9.]+)\.\.([0-9.]+)\s+rows=(\d+)\s+loops=(\d+)\))?/i);
+
+    if (opMatch) {
+      const totalCost = parseFloat(opMatch[6]);
+      if (totalCost > maxCost) maxCost = totalCost;
+      nodes.push({
+        depth: Math.floor(indent / 2),
+        operation: opMatch[1].trim(),
+        index: opMatch[2] || null,
+        table: opMatch[3] || null,
+        alias: opMatch[4] || null,
+        startupCost: parseFloat(opMatch[5]),
+        totalCost: totalCost,
+        estRows: parseInt(opMatch[7]),
+        width: parseInt(opMatch[8]),
+        actualStartTime: opMatch[9] ? parseFloat(opMatch[9]) : null,
+        actualEndTime: opMatch[10] ? parseFloat(opMatch[10]) : null,
+        actualRows: opMatch[11] ? parseInt(opMatch[11]) : null,
+        loops: opMatch[12] ? parseInt(opMatch[12]) : null,
+        details: [],
+        type: 'pg'
+      });
+    } else if (nodes.length > 0) {
+      // Detail line (Filter, Index Cond, etc.)
+      const detail = content.trim();
+      if (detail && !detail.startsWith('--')) {
+        nodes[nodes.length - 1].details.push(detail);
+      }
+    }
+  }
+
+  // Set max cost for percentage calculations
+  nodes.forEach(n => n.maxCost = maxCost);
+
+  return { nodes, timingLines, dbType: 'pg' };
+}
+
+// ── Oracle Parser ──
+function parseOraclePlan(text) {
+  const lines = text.split('\n');
+  const nodes = [];
+  const predicates = [];
+  let maxCost = 0;
+  let inTable = false;
+  let inPredicates = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+
+    if (/^Predicate Information/i.test(trimmed)) {
+      inPredicates = true;
+      inTable = false;
+      continue;
+    }
+
+    if (inPredicates && trimmed) {
+      const predMatch = trimmed.match(/^(\d+)\s*-\s*(filter|access)\((.+)\)$/i);
+      if (predMatch) {
+        predicates.push({
+          id: parseInt(predMatch[1]),
+          type: predMatch[2].toLowerCase(),
+          condition: predMatch[3]
+        });
+      }
+      continue;
+    }
+
+    if (/^\|?\s*-+\s*\|?$/.test(trimmed)) {
+      inTable = true;
+      continue;
+    }
+
+    if (!inTable) continue;
+
+    const rowMatch = trimmed.match(/^\|?\s*(\*?\s*\d+)\s*\|\s*(.+?)\s*\|\s*(\S*)\s*\|\s*(\S*)\s*\|\s*(\S*)\s*\|\s*(\S*(?:\s*\(\d+\))?)\s*\|\s*(\S*)\s*\|?$/);
+    if (!rowMatch) continue;
+
+    // Skip header row
+    if (/Id/i.test(rowMatch[1])) continue;
+
+    const idStr = rowMatch[1].trim();
+    const hasAsterisk = idStr.startsWith('*');
+    const id = parseInt(idStr.replace('*', ''));
+    const operation = rowMatch[2].trim();
+    const name = rowMatch[3].trim();
+    const rows = rowMatch[4].trim();
+    const bytes = rowMatch[5].trim();
+    const costStr = rowMatch[6].trim();
+    const time = rowMatch[7].trim();
+
+    // Parse cost
+    const costMatch = costStr.match(/(\d+)/);
+    const cost = costMatch ? parseInt(costMatch[1]) : 0;
+    if (cost > maxCost) maxCost = cost;
+
+    // Calculate depth from leading spaces in operation
+    const depthMatch = rowMatch[2].match(/^(\s*)/);
+    const depth = depthMatch ? Math.floor(depthMatch[1].length / 1) : 0;
+
+    nodes.push({
+      id,
+      depth,
+      operation: operation.trim(),
+      table: name || null,
+      estRows: rows ? parseInt(rows) : null,
+      bytes: bytes || null,
+      totalCost: cost,
+      cpuPct: costStr,
+      time: time || null,
+      hasAsterisk,
+      details: [],
+      type: 'oracle'
+    });
+  }
+
+  // Attach predicates
+  for (const pred of predicates) {
+    const node = nodes.find(n => n.id === pred.id);
+    if (node) {
+      node.details.push(`${pred.type}: ${pred.condition}`);
+    }
+  }
+
+  nodes.forEach(n => n.maxCost = maxCost);
+
+  return { nodes, timingLines: [], dbType: 'oracle' };
+}
+
+// ── Classify operation ──
+function classifyOp(operation) {
+  const op = operation.toUpperCase();
+  if (/SEQ SCAN|TABLE ACCESS FULL/.test(op)) return 'seqscan';
+  if (/INDEX.*SCAN|INDEX RANGE|INDEX UNIQUE|INDEX FAST FULL|INDEX ONLY|BITMAP INDEX/.test(op)) return 'indexscan';
+  if (/NESTED LOOP/.test(op)) return 'nestedloop';
+  if (/HASH JOIN|HASH SEMI|HASH ANTI/.test(op)) return 'hashjoin';
+  if (/MERGE JOIN|SORT.+JOIN/.test(op)) return 'mergejoin';
+  if (/SORT|ORDER BY/.test(op)) return 'sort';
+  if (/HASH(?! JOIN| SEMI| ANTI)/.test(op)) return 'hash';
+  if (/MATERIALIZE|MEMOIZE|CTE SCAN/.test(op)) return 'materialize';
+  if (/AGGREGATE|GROUP|WINDOW/.test(op)) return 'aggregate';
+  return 'default';
+}
+
+function opIcon(cls) {
+  const icons = {
+    seqscan: '&#x26A0;',
+    fullscan: '&#x26A0;',
+    indexscan: '&#x2714;',
+    nestedloop: '&#x21BB;',
+    hashjoin: '&#x2194;',
+    mergejoin: '&#x21C4;',
+    sort: '&#x2195;',
+    hash: '#',
+    materialize: '&#x1F4BE;',
+    aggregate: '&#x03A3;',
+    default: '&#x25CF;'
+  };
+  return icons[cls] || icons.default;
+}
+
+// ── Render: Tree View ──
+function renderTree(plan) {
+  if (!plan.nodes.length) return '<div class="empty-state"><div class="msg">Could not parse the plan</div></div>';
+
+  let html = '';
+  for (const node of plan.nodes) {
+    const cls = classifyOp(node.operation);
+    const pct = node.maxCost > 0 ? Math.round((node.totalCost / node.maxCost) * 100) : 0;
+    const barColor = pct > 70 ? 'var(--red)' : pct > 40 ? 'var(--orange)' : 'var(--green)';
+
+    let indent = '';
+    for (let i = 0; i < node.depth; i++) {
+      indent += '<span style="margin-left:16px;border-left:1px solid var(--border);padding-left:8px"></span>';
+    }
+
+    let detailHtml = '';
+    // Table/Index info
+    const objParts = [];
+    if (node.table) objParts.push(node.table);
+    if (node.index) objParts.push(`using ${node.index}`);
+    if (node.alias && node.alias !== node.table) objParts.push(node.alias);
+    const objStr = objParts.length ? ` <span class="node-object">${escHtml(objParts.join(' '))}</span>` : '';
+
+    // Cost/Rows details
+    const costParts = [];
+    if (node.totalCost != null) costParts.push(`cost=${node.totalCost}`);
+    if (node.estRows != null) costParts.push(`rows=${node.estRows}`);
+    if (node.actualRows != null) costParts.push(`actual=${node.actualRows}`);
+    if (node.actualEndTime != null) costParts.push(`time=${node.actualEndTime}ms`);
+
+    // Rows mismatch warning
+    let warning = '';
+    if (node.estRows != null && node.actualRows != null) {
+      const ratio = node.actualRows / Math.max(node.estRows, 1);
+      if (ratio > 10 || (node.estRows > 10 && ratio < 0.1)) {
+        warning = ' <span class="warning-icon" title="Estimated vs actual rows mismatch: est=' + node.estRows + ' actual=' + node.actualRows + '">&#x26A0;</span>';
+      }
+    }
+
+    detailHtml = `<div class="node-detail">${escHtml(costParts.join(' | '))}${warning}</div>`;
+
+    // Extra details
+    let extraHtml = '';
+    if (node.details.length) {
+      extraHtml = node.details.map(d => `<div class="node-detail" style="margin-top:1px;opacity:0.7">${escHtml(d)}</div>`).join('');
+    }
+
+    html += `<div class="tree-node">
+      <div class="node-row">
+        <div class="node-indent">${indent}</div>
+        <div class="node-icon op-${cls}">${opIcon(cls)}</div>
+        <div class="node-content">
+          <div><span class="node-op op-${cls}">${escHtml(node.operation)}</span>${objStr}</div>
+          ${detailHtml}
+          ${extraHtml}
+        </div>
+        <div class="node-cost-bar">
+          <div class="cost-bar-bg"><div class="cost-bar-fill" style="width:${pct}%;background:${barColor}"></div></div>
+          <div class="cost-bar-pct">${pct}%</div>
+        </div>
+      </div>
+    </div>`;
+  }
+  return html;
+}
+
+// ── Render: Table View ──
+function renderTable(plan) {
+  if (!plan.nodes.length) return '<div class="empty-state"><div class="msg">Could not parse the plan</div></div>';
+
+  const isPg = plan.dbType === 'pg';
+
+  let headers = isPg
+    ? '<th>#</th><th>Operation</th><th>Object</th><th>Est. Rows</th><th>Act. Rows</th><th>Cost</th><th>Time (ms)</th>'
+    : '<th>Id</th><th>Operation</th><th>Object</th><th>Rows</th><th>Bytes</th><th>Cost</th><th>Time</th>';
+
+  let rows = '';
+  plan.nodes.forEach((node, i) => {
+    const cls = classifyOp(node.operation);
+    const indent = '&nbsp;'.repeat(node.depth * 2);
+    const mismatch = isPg && node.estRows != null && node.actualRows != null &&
+      (node.actualRows / Math.max(node.estRows, 1) > 10 || (node.estRows > 10 && node.actualRows / Math.max(node.estRows, 1) < 0.1));
+
+    if (isPg) {
+      rows += `<tr>
+        <td>${i}</td>
+        <td class="op-${cls}">${indent}${escHtml(node.operation)}</td>
+        <td>${escHtml(node.table || node.index || '')}</td>
+        <td class="cost-cell">${node.estRows ?? ''}</td>
+        <td class="cost-cell ${mismatch ? 'rows-mismatch' : ''}">${node.actualRows ?? ''}</td>
+        <td class="cost-cell">${node.totalCost ?? ''}</td>
+        <td class="cost-cell">${node.actualEndTime ?? ''}</td>
+      </tr>`;
+    } else {
+      rows += `<tr>
+        <td>${node.hasAsterisk ? '*' : ''}${node.id}</td>
+        <td class="op-${cls}">${indent}${escHtml(node.operation)}</td>
+        <td>${escHtml(node.table || '')}</td>
+        <td class="cost-cell">${node.estRows ?? ''}</td>
+        <td class="cost-cell">${node.bytes || ''}</td>
+        <td class="cost-cell">${node.cpuPct || ''}</td>
+        <td class="cost-cell">${node.time || ''}</td>
+      </tr>`;
+    }
+  });
+
+  return `<table class="plan-table"><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// ── Render: Raw Highlighted View ──
+function renderRaw(text, dbType) {
+  const lines = text.split('\n');
+  return '<div class="raw-output">' + lines.map(line => {
+    const upper = line.toUpperCase();
+    let cls = '';
+    if (/SEQ SCAN|TABLE ACCESS FULL/.test(upper)) cls = 'line-seqscan';
+    else if (/INDEX.*SCAN|INDEX RANGE|INDEX UNIQUE/.test(upper)) cls = 'line-indexscan';
+    else if (/JOIN|NESTED LOOP/.test(upper)) cls = 'line-join';
+    else if (/SORT|ORDER BY/.test(upper)) cls = 'line-sort';
+    else if (/AGGREGATE|GROUP|WINDOW|HASH(?!.*JOIN)/.test(upper)) cls = 'line-aggregate';
+    else if (/PLANNING TIME|EXECUTION TIME|TOTAL RUNTIME/i.test(line)) cls = 'line-timing';
+    return `<div class="${cls}">${escHtml(line)}</div>`;
+  }).join('') + '</div>';
+}
+
+// ── Stats ──
+function renderStats(plan) {
+  const bar = document.getElementById('stats-bar');
+  if (!plan.nodes.length) { bar.style.display = 'none'; return; }
+
+  const stats = [];
+  const seqScans = plan.nodes.filter(n => /SEQ SCAN|TABLE ACCESS FULL/i.test(n.operation));
+  const indexScans = plan.nodes.filter(n => /INDEX.*SCAN/i.test(n.operation));
+  const joins = plan.nodes.filter(n => /JOIN|NESTED LOOP/i.test(n.operation));
+  const sorts = plan.nodes.filter(n => /SORT/i.test(n.operation));
+
+  // Total cost
+  const maxNode = plan.nodes.reduce((a, b) => (a.totalCost || 0) > (b.totalCost || 0) ? a : b);
+  stats.push(`<div class="stat-item"><span class="stat-label">Total Cost:</span><span class="stat-value">${maxNode.totalCost}</span></div>`);
+
+  // Timing
+  if (plan.timingLines.length) {
+    for (const tl of plan.timingLines) {
+      const m = tl.match(/(Planning|Execution|Total)\s+(?:Time|Runtime):\s*([0-9.]+)\s*ms/i);
+      if (m) {
+        stats.push(`<div class="stat-item"><span class="stat-label">${m[1]}:</span><span class="stat-value">${m[2]}ms</span></div>`);
+      }
+    }
+  }
+
+  // Badges
+  if (seqScans.length) {
+    stats.push(`<div class="stat-item"><span class="stat-badge badge-red">Full Scan: ${seqScans.length}</span></div>`);
+  }
+  if (indexScans.length) {
+    stats.push(`<div class="stat-item"><span class="stat-badge badge-green">Index Scan: ${indexScans.length}</span></div>`);
+  }
+  if (joins.length) {
+    stats.push(`<div class="stat-item"><span class="stat-badge badge-blue">Join: ${joins.length}</span></div>`);
+  }
+  if (sorts.length) {
+    stats.push(`<div class="stat-item"><span class="stat-badge badge-orange">Sort: ${sorts.length}</span></div>`);
+  }
+
+  // Row mismatch warnings
+  const mismatches = plan.nodes.filter(n => {
+    if (n.estRows == null || n.actualRows == null) return false;
+    const ratio = n.actualRows / Math.max(n.estRows, 1);
+    return ratio > 10 || (n.estRows > 10 && ratio < 0.1);
+  });
+  if (mismatches.length) {
+    stats.push(`<div class="stat-item"><span class="stat-badge badge-red">Row Estimate Mismatch: ${mismatches.length}</span></div>`);
+  }
+
+  bar.innerHTML = stats.join('');
+  bar.style.display = 'flex';
+}
+
+// ── Actions ──
+function prettify() {
+  const text = document.getElementById('input').value.trim();
+  if (!text) return;
+
+  const dbType = detectDbType(text);
+  parsedPlan = dbType === 'oracle' ? parseOraclePlan(text) : parsePgPlan(text);
+  parsedPlan._rawText = text;
+  parsedPlan._dbType = dbType;
+
+  // Update DB toggle UI
+  document.querySelectorAll('.db-toggle button').forEach(b => b.classList.remove('active'));
+  if (currentDbType === 'auto') {
+    document.getElementById('btn-auto').classList.add('active');
+  }
+  document.getElementById('btn-' + (currentDbType === 'auto' ? 'auto' : currentDbType)).classList.add('active');
+
+  renderOutput();
+}
+
+function renderOutput() {
+  if (!parsedPlan) return;
+  const output = document.getElementById('output');
+
+  switch (currentView) {
+    case 'tree':
+      output.innerHTML = renderTree(parsedPlan);
+      break;
+    case 'table':
+      output.innerHTML = renderTable(parsedPlan);
+      break;
+    case 'raw':
+      output.innerHTML = renderRaw(parsedPlan._rawText, parsedPlan._dbType);
+      break;
+  }
+
+  renderStats(parsedPlan);
+}
+
+function setView(view, btn) {
+  currentView = view;
+  document.querySelectorAll('.view-tabs button').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderOutput();
+}
+
+function setDbType(type) {
+  currentDbType = type;
+  document.querySelectorAll('.db-toggle button').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn-' + type).classList.add('active');
+  if (parsedPlan) prettify();
+}
+
+function clearInput() {
+  document.getElementById('input').value = '';
+  document.getElementById('output').innerHTML = `<div class="empty-state"><div class="icon">&#x1f332;</div><div class="msg">Paste an explain plan and click Prettify</div><div class="hint">or try one of the examples above</div></div>`;
+  document.getElementById('stats-bar').style.display = 'none';
+  parsedPlan = null;
+}
+
+function loadExample(name) {
+  document.getElementById('input').value = EXAMPLES[name];
+  document.getElementById('examples-menu').classList.remove('show');
+  prettify();
+}
+
+function toggleExamples() {
+  document.getElementById('examples-menu').classList.toggle('show');
+}
+
+function escHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Close dropdown on outside click
+document.addEventListener('click', e => {
+  if (!e.target.closest('.dropdown')) {
+    document.getElementById('examples-menu').classList.remove('show');
+  }
+});
+
+// Ctrl+Enter to prettify
+document.getElementById('input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    prettify();
+  }
+});
+</script>
+
+</body>
+</html>
