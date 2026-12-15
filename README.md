@@ -30,13 +30,6 @@ A lightweight, zero-dependency web tool that turns raw SQL execution plan text i
 3. Click **Prettify** (or press `Ctrl+Enter`)
 4. Switch between Tree / Table / Highlighted views
 
-## Deploying to GitHub Pages
-
-1. Create a new GitHub repository
-2. Push this project
-3. Go to Settings > Pages > Source: Deploy from branch (`main`, `/root`)
-4. Your demo is live at `https://<username>.github.io/sql-explain-prettifier/`
-
 ## Tech Stack
 
 - Vanilla HTML/CSS/JavaScript
